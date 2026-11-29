@@ -4,216 +4,82 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Synthlex — AI Search</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      background-color: #09090b;
-      color: #f4f4f5;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      padding: 40px 16px 24px;
-    }
-    .container { width: 100%; max-width: 680px; flex-grow: 1; }
-    .header { text-align: center; margin-bottom: 32px; }
-    .header h1 {
-      font-size: 32px;
-      font-weight: 800;
-      background: linear-gradient(90deg, #38bdf8, #818cf8);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-    }
-    .header p { color: #a1a1aa; font-size: 14px; margin-top: 6px; }
-    .search-box {
-      background: #18181b;
-      border: 1px solid #27272a;
-      border-radius: 16px;
-      padding: 8px;
-      display: flex;
-      gap: 8px;
-      box-shadow: 0 10px 25px rgba(0,0,0,0.5);
-    }
-    .search-box:focus-within { border-color: #38bdf8; }
-    .search-box input {
-      width: 100%;
-      background: transparent;
-      border: none;
-      color: #fff;
-      font-size: 16px;
-      padding: 8px 12px;
-      outline: none;
-    }
-    .search-box button {
-      background: #38bdf8;
-      color: #09090b;
-      font-weight: 700;
-      font-size: 15px;
-      border: none;
-      border-radius: 12px;
-      padding: 10px 20px;
-      cursor: pointer;
-      flex-shrink: 0;
-    }
-    .search-box button:disabled { opacity: 0.5; cursor: not-allowed; }
-    .hidden { display: none !important; }
-    .loader {
-      margin-top: 32px;
-      text-align: center;
-      color: #38bdf8;
-      font-size: 14px;
-    }
-    .results { margin-top: 32px; display: flex; flex-direction: column; gap: 24px; }
-    .section-title {
-      font-size: 12px;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: #a1a1aa;
-      margin-bottom: 12px;
-      font-weight: 700;
-    }
-    .sources-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-      gap: 10px;
-    }
-    .source-card {
-      background: #18181b;
-      border: 1px solid #27272a;
-      border-radius: 12px;
-      padding: 12px;
-      font-size: 13px;
-      color: #e4e4e7;
-      text-decoration: none;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      display: block;
-    }
-    .source-card:hover { border-color: #38bdf8; }
-    .source-num { color: #38bdf8; font-weight: 700; margin-right: 6px; }
-    .answer-card {
-      background: #18181b;
-      border: 1px solid #27272a;
-      border-radius: 16px;
-      padding: 20px;
-      line-height: 1.65;
-      font-size: 15px;
-      color: #e4e4e7;
-      white-space: pre-wrap;
-    }
-    .answer-card strong { color: #38bdf8; }
-    footer {
-      width: 100%;
-      max-width: 680px;
-      margin-top: 48px;
-      padding-top: 20px;
-      border-top: 1px solid #27272a;
-      text-align: center;
-      font-size: 12px;
-      color: #71717a;
-      line-height: 1.5;
-    }
-    footer p.warn { color: #a1a1aa; font-weight: 600; margin-bottom: 6px; }
-  </style>
+  <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
-  <div class="container">
-    <div class="header">
-      <h1>Synthlex AI</h1>
-      <p>Живой ИИ-поисковик с проверкой источников и чувством юмора</p>
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <div class="brand-logo">⚡ Synthlex</div>
+      <button class="menu-toggle" id="closeSidebarBtn">✕</button>
     </div>
-
-    <form id="searchForm" class="search-box">
-      <input id="queryInput" type="text" placeholder="Спроси о чём угодно..." required />
-      <button type="submit" id="submitBtn">Найти</button>
-    </form>
-
-    <div id="loader" class="loader hidden">Перерываю интернет и отделяю факты от бреда...</div>
-
-    <div id="resultBlock" class="results hidden">
-      <div>
-        <div class="section-title">Источники</div>
-        <div id="sourcesList" class="sources-grid"></div>
+    <button class="new-chat-btn" id="newChatBtn"><span>+ Новый поиск</span><span>⌘K</span></button>
+    <div class="history-label">История запросов</div>
+    <div class="history-list" id="historyList"></div>
+    <div class="profile-box">
+      <button class="auth-btn" id="openAuthBtn">Войти (Google / Email)</button>
+      <div class="user-card hidden" id="userCard">
+        <div class="user-info">
+          <div class="avatar" id="userAvatar">U</div>
+          <div class="user-email" id="userEmail">user@mail.ru</div>
+        </div>
+        <button class="logout-btn" id="logoutBtn">Выйти</button>
       </div>
+    </div>
+  </aside>
 
-      <div>
-        <div class="section-title" style="color: #38bdf8;">Вердикт Synthlex</div>
-        <div id="answerBox" class="answer-card"></div>
+  <main class="main-area">
+    <div class="topbar">
+      <button class="menu-toggle" id="openSidebarBtn">☰ Меню</button>
+      <span class="topbar-title">Synthlex AI</span>
+      <div class="spacer"></div>
+    </div>
+    <div class="content-wrapper">
+      <div class="hero" id="heroBlock">
+        <h1>С чего начнём поиск?</h1>
+        <p>Свежие факты из сети, ссылки на источники и живой ИИ-разбор</p>
       </div>
+      <div class="chat-view hidden" id="chatView">
+        <div class="query-heading" id="activeQueryTitle"></div>
+        <div><div class="block-title">Источники</div><div class="sources-grid" id="sourcesList"></div></div>
+        <div><div class="block-title accent-text">Ответ Synthlex</div><div class="loader hidden" id="loader">Перерываю интернет...</div><div class="answer-box hidden" id="answerBox"></div></div>
+      </div>
+      <form class="search-container" id="searchForm">
+        <input class="search-input" id="queryInput" type="text" placeholder="Задай любой вопрос..." required autocomplete="off" />
+        <div class="search-toolbar">
+          <div class="mode-pills">
+            <button type="button" class="pill active" data-mode="bro">😎 Обычный бро</button>
+            <button type="button" class="pill" data-mode="sarcasm">🔥 Сарказм</button>
+            <button type="button" class="pill" data-mode="study">📚 Учёба / Факты</button>
+          </div>
+          <button type="submit" class="send-btn" id="submitBtn">Найти →</button>
+        </div>
+      </form>
+      <div class="suggestions" id="suggestionsBlock">
+        <div class="sug-card" data-q="Что нового вышло в мире ИИ за последнюю неделю?">🚀 Что нового в мире ИИ за неделю?</div>
+        <div class="sug-card" data-q="Объясни квантовую запутанность простыми словами">⚛️ Квантовая запутанность простыми словами</div>
+        <div class="sug-card" data-q="Какие фильмы сейчас в топе проката?">🎬 Топ фильмов прямо сейчас</div>
+      </div>
+      <footer>
+        <p class="warn">⚠️ Не вставляйте в поиск пароли, номера банковских карт, паспортные данные и любую личную информацию.</p>
+        <p>Synthlex AI работает в демонстрационном режиме на базе открытых нейросетей. ИИ может ошибаться — проверяйте важные факты по ссылкам на источники. Автор проекта не несёт ответственности за сгенерированные ответы и действия пользователей.</p>
+      </footer>
+    </div>
+  </main>
+
+  <div class="modal-backdrop hidden" id="authModal">
+    <div class="modal">
+      <button class="close-modal" id="closeAuthBtn">✕</button>
+      <h2>Вход в Synthlex</h2>
+      <p>Войди, чтобы сохранять историю твоих поисковых сессий</p>
+      <button type="button" class="google-btn" id="googleLoginBtn"><span>G</span> Продолжить через Google</button>
+      <div class="divider">или по почте</div>
+      <form id="emailAuthForm">
+        <input type="email" id="authEmailInput" placeholder="Твой Email" required />
+        <input type="password" id="authPassInput" placeholder="Пароль" required />
+        <button type="submit" class="modal-submit">Войти / Создать профиль</button>
+      </form>
     </div>
   </div>
-
-  <footer>
-    <p class="warn">⚠️ Не вставляйте в поиск пароли, номера банковских карт, паспортные данные и любую личную информацию.</p>
-    <p>Synthlex AI работает в демонстрационном режиме на базе открытых нейросетей и не сохраняет историю запросов. ИИ может ошибаться — проверяйте важные факты по ссылкам на источники. Автор проекта не несёт ответственности за сгенерированные ответы и действия пользователей.</p>
-  </footer>
-
-  <script>
-    const form = document.getElementById("searchForm");
-    const input = document.getElementById("queryInput");
-    const loader = document.getElementById("loader");
-    const resultBlock = document.getElementById("resultBlock");
-    const sourcesList = document.getElementById("sourcesList");
-    const answerBox = document.getElementById("answerBox");
-    const submitBtn = document.getElementById("submitBtn");
-
-    const loadingPhrases = [
-      "Перерываю интернет и отделяю факты от бреда...",
-      "Листаю страницы быстрее, чем ты моргаешь...",
-      "Собираю пруфы по всему рунету и не только...",
-      "Думаю, шучу и проверяю источники..."
-    ];
-
-    function formatText(text) {
-      return text
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>");
-    }
-
-    form.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const query = input.value.trim();
-      if (!query) return;
-
-      loader.textContent = loadingPhrases[Math.floor(Math.random() * loadingPhrases.length)];
-      loader.classList.remove("hidden");
-      resultBlock.classList.add("hidden");
-      submitBtn.disabled = true;
-
-      try {
-        const res = await fetch("/api/search", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ query })
-        });
-        const data = await res.json();
-
-        sourcesList.innerHTML = "";
-        if (data.sources && data.sources.length > 0) {
-          data.sources.forEach(src => {
-            const a = document.createElement("a");
-            a.href = src.url;
-            a.target = "_blank";
-            a.rel = "noopener noreferrer";
-            a.className = "source-card";
-            a.innerHTML = `<span class="source-num">[${src.id}]</span>${src.title}`;
-            sourcesList.appendChild(a);
-          });
-        }
-
-        answerBox.innerHTML = formatText(data.answer || data.error || "Нет ответа");
-        resultBlock.classList.remove("hidden");
-      } catch (err) {
-        alert("Ошибка соединения с сервером — похоже, он прилёг отдохнуть.");
-      } finally {
-        loader.classList.add("hidden");
-        submitBtn.disabled = false;
-      }
-    });
-  </script>
+  <script src="/app.js"></script>
 </body>
 </html>
