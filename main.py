@@ -8,7 +8,8 @@ from duckduckgo_search import DDGS
 app = FastAPI()
 
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
-MODEL = os.getenv("AI_MODEL", "meta-llama/llama-3.3-70b-instruct:free")
+# openrouter/free автоматически берёт свободную и быструю бесплатную модель
+MODEL = os.getenv("AI_MODEL", "openrouter/free")
 
 class SearchRequest(BaseModel):
     query: str
@@ -33,11 +34,11 @@ async def ai_search(req: SearchRequest):
     if not query:
         return {"error": "Пустой запрос — я, конечно, телепат, но не настолько."}
 
-    # 1. Безопасный поиск через DuckDuckGo
+    # 1. Быстрый поиск в интернете через DuckDuckGo (таймаут 6 сек, чтобы не висло)
     sources = []
     context_blocks = []
     try:
-        with DDGS() as ddgs:
+        with DDGS(timeout=6) as ddgs:
             results = list(ddgs.text(query, safesearch="on", max_results=5))
             for idx, r in enumerate(results, start=1):
                 title = r.get("title", "Источник")
@@ -48,9 +49,9 @@ async def ai_search(req: SearchRequest):
     except Exception:
         pass
 
-    context_text = "\n\n".join(context_blocks) if context_blocks else "Внешние источники не найдены (ответь сам, если это обычный вопрос или приветствие)."
+    context_text = "\n\n".join(context_blocks) if context_blocks else "Внешние источники не найдены (ответь сам, если это приветствие или общий вопрос)."
 
-    # 2. Выбираем тон общения
+    # 2. Тон общения в зависимости от выбранного режима
     if req.mode == "sarcasm":
         tone_instruction = (
             "Ты — дерзкий, остроумный ИИ-поисковик Synthlex с острым языком и харизмой. "
@@ -87,7 +88,7 @@ async def ai_search(req: SearchRequest):
         }
 
     try:
-        async with httpx.AsyncClient(timeout=35.0) as client:
+        async with httpx.AsyncClient(timeout=25.0) as client:
             resp = await client.post(
                 "https://openrouter.ai",
                 headers={
@@ -104,7 +105,7 @@ async def ai_search(req: SearchRequest):
                 },
             )
             if resp.status_code != 200:
-                return {"answer": f"OpenRouter вернул ошибку ({resp.status_code}): {resp.text}", "sources": sources}
+                return {"answer": f"OpenRouter ответил ошибкой ({resp.status_code}): {resp.text}", "sources": sources}
             data = resp.json()
             if "choices" in data and len(data["choices"]) > 0:
                 answer = data["choices"][0]["message"]["content"]
