@@ -1,7 +1,7 @@
 import os
 import httpx
 from fastapi import FastAPI
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, FileResponse
 from pydantic import BaseModel
 from duckduckgo_search import DDGS
 
@@ -18,6 +18,14 @@ class SearchRequest(BaseModel):
 async def home():
     with open("index.html", "r", encoding="utf-8") as f:
         return f.read()
+
+@app.get("/style.css")
+async def get_css():
+    return FileResponse("style.css")
+
+@app.get("/app.js")
+async def get_js():
+    return FileResponse("app.js")
 
 @app.post("/api/search")
 async def ai_search(req: SearchRequest):
