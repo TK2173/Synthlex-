@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Synthlex — AI Search</title>
+  <script src="https://tailwindcss.com"></script>
+  <script src="https://jsdelivr.net"></script>
+  <style>
+    body { background-color: #09090b; color: #f4f4f5; font-family: system-ui, -apple-system, sans-serif; }
+    .glass { background: rgba(24, 24, 27, 0.7); backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,0.08); }
+    .prose p { margin-bottom: 0.75rem; line-height: 1.65; }
+    .prose ul { list-style-type: disc; padding-left: 1.25rem; margin-bottom: 0.75rem; }
+    .prose strong { color: #38bdf8; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center px-4 py-10">
+  <div class="w-full max-w-2xl">
+    <!-- Шапка -->
+    <div class="text-center mb-8">
+      <h1 class="text-3xl font-bold tracking-tight bg-gradient-to-r from-sky-400 to-indigo-400 bg-clip-text text-transparent">
+        Synthlex AI
+      </h1>
+      <p class="text-zinc-400 text-sm mt-1">Умный поиск в сети с проверкой источников</p>
+    </div>
+
+    <!-- Строка поиска -->
+    <form id="searchForm" class="glass rounded-2xl p-2 flex items-center gap-2 shadow-xl">
+      <input
+        id="queryInput"
+        type="text"
+        placeholder="Спросите о чём угодно..."
+        class="w-full bg-transparent px-3 py-2 text-white placeholder-zinc-500 focus:outline-none"
+        required
+      />
+      <button
+        type="submit"
+        id="submitBtn"
+        class="bg-sky-500 hover:bg-sky-400 text-zinc-950 font-semibold px-5 py-2 rounded-xl transition cursor-pointer"
+      >
+        Найти
+      </button>
+    </form>
+
+    <!-- Индикатор загрузки -->
+    <div id="loader" class="hidden mt-8 text-center text-zinc-400 text-sm animate-pulse">
+      Ищу источники в интернете и формирую ответ...
+    </div>
+
+    <!-- Блок результатов -->
+    <div id="resultBlock" class="hidden mt-8 space-y-6">
+      <!-- Карточки источников -->
+      <div>
+        <h2 class="text-xs uppercase tracking-wider text-zinc-400 mb-3 font-semibold">Источники</h2>
+        <div id="sourcesList" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+      </div>
+
+      <!-- Ответ нейросети -->
+      <div class="glass rounded-2xl p-6">
+        <h2 class="text-xs uppercase tracking-wider text-sky-400 mb-3 font-semibold">Ответ Synthlex</h2>
+        <div id="answerBox" class="prose text-zinc-200 text-sm sm:text-base"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const form = document.getElementById("searchForm");
+    const input = document.getElementById("queryInput");
+    const loader = document.getElementById("loader");
+    const resultBlock = document.getElementById("resultBlock");
+    const sourcesList = document.getElementById("sourcesList");
+    const answerBox = document.getElementById("answerBox");
+    const submitBtn = document.getElementById("submitBtn");
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const query = input.value.trim();
+      if (!query) return;
+
+      loader.classList.remove("hidden");
+      resultBlock.classList.add("hidden");
+      submitBtn.disabled = true;
+
+      try {
+        const res = await fetch("/api/search", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ query })
+        });
+        const data = await res.json();
+
+        sourcesList.innerHTML = "";
+        if (data.sources && data.sources.length > 0) {
+          data.sources.forEach(src => {
+            const a = document.createElement("a");
+            a.href = src.url;
+            a.target = "_blank";
+            a.className = "glass hover:border-sky-500/40 rounded-xl p-3 text-xs block transition truncate";
+            a.innerHTML = `<span class="text-sky-400 font-bold mr-1">[${src.id}]</span> <span class="text-zinc-200">${src.title}</span>`;
+            sourcesList.appendChild(a);
+          });
+        }
+
+        answerBox.innerHTML = marked.parse(data.answer || data.error || "Нет ответа");
+        resultBlock.classList.remove("hidden");
+      } catch (err) {
+        alert("Ошибка соединения с сервером");
+      } finally {
+        loader.classList.add("hidden");
+        submitBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
