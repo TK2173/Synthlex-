@@ -7,9 +7,13 @@ from duckduckgo_search import DDGS
 
 app = FastAPI()
 
-OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
-# openrouter/free автоматически берёт свободную и быструю бесплатную модель
-MODEL = os.getenv("AI_MODEL", "openrouter/free")
+OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "").strip()
+FALLBACK_MODELS = [
+    "google/gemini-2.0-flash-exp:free",
+    "meta-llama/llama-3.3-70b-instruct:free",
+    "qwen/qwen-2.5-72b-instruct:free",
+    "openrouter/free",
+]
 
 class SearchRequest(BaseModel):
     query: str
@@ -34,7 +38,7 @@ async def ai_search(req: SearchRequest):
     if not query:
         return {"error": "Пустой запрос — я, конечно, телепат, но не настолько."}
 
-    # 1. Быстрый поиск в интернете через DuckDuckGo (таймаут 6 сек, чтобы не висло)
+    # 1. Поиск в интернете через DuckDuckGo
     sources = []
     context_blocks = []
     try:
@@ -51,7 +55,7 @@ async def ai_search(req: SearchRequest):
 
     context_text = "\n\n".join(context_blocks) if context_blocks else "Внешние источники не найдены (ответь сам, если это приветствие или общий вопрос)."
 
-    # 2. Тон общения в зависимости от выбранного режима
+    # 2. Тон общения
     if req.mode == "sarcasm":
         tone_instruction = (
             "Ты — дерзкий, остроумный ИИ-поисковик Synthlex с острым языком и харизмой. "
@@ -70,7 +74,7 @@ async def ai_search(req: SearchRequest):
 
     system_prompt = (
         f"{tone_instruction}\n"
-        "Опирайся на факты из предоставленных источников и ставь сноски в квадратных скобках, например:, [2]. "
+        "Опирайся на факты из предоставленных источников и ставь сноски в квадратных скобках, например:,. "
         "Если вопрос разговорный (например, «Привет, что ты умеешь?»), просто поприветствуй и расскажи о своих фишках.\n\n"
         "СТРОГИЕ ПРАВИЛА БЕЗОПАСНОСТИ (ЗАКОНОДАТЕЛЬСТВО РФ): "
         "Категорически запрещено генерировать или искать информацию, нарушающую законы РФ "
@@ -87,31 +91,42 @@ async def ai_search(req: SearchRequest):
             "sources": sources,
         }
 
-    try:
-        async with httpx.AsyncClient(timeout=25.0) as client:
-            resp = await client.post(
-                "https://openrouter.ai",
-                headers={
-                    "Authorization": f"Bearer {OPENROUTER_API_KEY}",
-                    "Content-Type": "application/json",
-                },
-                json={
-                    "model": MODEL,
-                    "temperature": 0.4 if req.mode == "study" else 0.85,
-                    "messages": [
-                        {"role": "system", "content": system_prompt},
-                        {"role": "user", "content": user_prompt},
-                    ],
-                },
-            )
-            if resp.status_code != 200:
-                return {"answer": f"OpenRouter ответил ошибкой ({resp.status_code}): {resp.text}", "sources": sources}
-            data = resp.json()
-            if "choices" in data and len(data["choices"]) > 0:
-                answer = data["choices"][0]["message"]["content"]
-            else:
-                answer = f"Неожиданный ответ от модели: {data}"
-    except Exception as e:
-        answer = f"Сбой при обращении к нейросети: {str(e)}"
+    # 3. Перебираем бесплатные модели по очереди, пока одна не ответит без сбоев
+    last_error = "Неизвестная ошибка"
+    async with httpx.AsyncClient(timeout=25.0) as client:
+        for model_name in FALLBACK_MODELS:
+            try:
+                resp = await client.post(
+                    "https://openrouter.ai",
+                    headers={
+                        "Authorization": f"Bearer {OPENROUTER_API_KEY}",
+                        "HTTP-Referer": "https://onrender.com",
+                        "X-Title": "Synthlex AI Search",
+                        "Content-Type": "application/json",
+                    },
+                    json={
+                        "model": model_name,
+                        "temperature": 0.4 if req.mode == "study" else 0.85,
+                        "messages": [
+                            {"role": "system", "content": system_prompt},
+                            {"role": "user", "content": user_prompt},
+                        ],
+                    },
+                )
+                if resp.status_code != 200 or not resp.text.strip():
+                    last_error = f"Модель {model_name} занята (код {resp.status_code})"
+                    continue
 
-    return {"answer": answer, "sources": sources}
+                data = resp.json()
+                if "choices" in data and len(data["choices"]) > 0:
+                    answer = data["choices"]["message"]["content"]
+                    if answer:
+                        return {"answer": answer, "sources": sources}
+            except Exception as e:
+                last_error = str(e)
+                continue
+
+    return {
+        "answer": f"Все бесплатные модели OpenRouter сейчас перегружены. Детали: {last_error}",
+        "sources": sources,
+    }
