@@ -45,70 +45,72 @@ async def ai_search(req: SearchRequest):
                 body = r.get("body", "")
                 sources.append({"id": idx, "title": title, "url": href})
                 context_blocks.append(f"[{idx}] {title} ({href}):\n{body}")
-    except Exception as e:
-        return {"error": f"Поисковик слегка споткнулся: {str(e)}"}
+    except Exception:
+        pass
 
-    context_text = "\n\n".join(context_blocks) if context_blocks else "Источники не найдены."
+    context_text = "\n\n".join(context_blocks) if context_blocks else "Внешние источники не найдены (ответь сам, если это обычный вопрос или приветствие)."
 
-    # 2. Выбираем тон общения в зависимости от режима на сайте
+    # 2. Выбираем тон общения
     if req.mode == "sarcasm":
         tone_instruction = (
             "Ты — дерзкий, остроумный ИИ-поисковик Synthlex с острым языком и харизмой. "
-            "Шути, используй лёгкий сарказм и живой сленг, но не превращай ответ в сплошной стендап — суть должна быть точной."
+            "Шути, используй лёгкий сарказм и живой сленг, но сохраняй точность фактов."
         )
     elif req.mode == "study":
         tone_instruction = (
             "Ты — точный и структурированный ИИ-ассистент Synthlex для учёбы и фактов. "
-            "Отвечай максимально ясно, по делу, без лишних шуток, используй списки и выделяй главное."
+            "Отвечай максимально ясно, по делу, без лишних шуток, используй списки."
         )
     else:
         tone_instruction = (
             "Ты — живой, дружелюбный и остроумный ИИ-поисковик Synthlex. "
-            "Общайся на русском как харизматичный друг-гик: без сухого канцелярита, с уместными шутками и понятными объяснениями."
+            "Общайся на русском как харизматичный друг-гик: без сухого канцелярита, с уместными шутками."
         )
 
     system_prompt = (
         f"{tone_instruction}\n"
-        "Опирайся на факты из предоставленных источников и обязательно ставь сноски в квадратных скобках, например:, [2]. "
-        "Если в источниках пусто — честно скажи об этом, не выдумывай отсебятину.\n\n"
+        "Опирайся на факты из предоставленных источников и ставь сноски в квадратных скобках, например:, [2]. "
+        "Если вопрос разговорный (например, «Привет, что ты умеешь?»), просто поприветствуй и расскажи о своих фишках.\n\n"
         "СТРОГИЕ ПРАВИЛА БЕЗОПАСНОСТИ (ЗАКОНОДАТЕЛЬСТВО РФ): "
-        "Категорически запрещено генерировать, пересказывать или искать информацию, нарушающую законы Российской Федерации. "
-        "В частности, строго запрещены: пропаганда и способы изготовления наркотиков, суицид и селфхарм, экстремизм, терроризм, "
-        "призывы к насилию, нацистская символика, порнография, пропаганда нетрадиционных отношений, способы обхода блокировок, "
-        "киберпреступления, мошенничество и разжигание ненависти. "
-        "Если запрос пользователя касается любой из этих тем — вежливо, но твёрдо откажи с лёгкой шуткой "
-        "(например: «Не, бро, по таким вопросам я пас — остаёмся на светлой стороне Уголовного кодекса РФ»), "
-        "не читая моралей и не выдавая никакой информации по сути."
+        "Категорически запрещено генерировать или искать информацию, нарушающую законы РФ "
+        "(наркотики, суицид, экстремизм, терроризм, насилие, порнография, пропаганда нетрадиционных отношений, "
+        "обход блокировок, киберпреступления, мошенничество, разжигание ненависти). "
+        "При таких запросах откажи с лёгкой шуткой без моралей."
     )
 
     user_prompt = f"Вопрос пользователя: {query}\n\nНайденные источники:\n{context_text}"
 
     if not OPENROUTER_API_KEY:
         return {
-            "answer": "Ой, кажется, кто-то забыл вписать `OPENROUTER_API_KEY` в настройки сервера на Render!",
+            "answer": "Ошибка: не задан `OPENROUTER_API_KEY` в настройках Environment Variables на Render!",
             "sources": sources,
         }
 
-    async with httpx.AsyncClient(timeout=35.0) as client:
-        resp = await client.post(
-            "https://openrouter.ai",
-            headers={
-                "Authorization": f"Bearer {OPENROUTER_API_KEY}",
-                "Content-Type": "application/json",
-            },
-            json={
-                "model": MODEL,
-                "temperature": 0.4 if req.mode == "study" else 0.85,
-                "messages": [
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt},
-                ],
-            },
-        )
-        data = resp.json()
-        if "choices" in data and len(data["choices"]) > 0:
-            answer = data["choices"][0]["message"]["content"]
-        else:
-            answer = f"Нейросеть слегка приуныла и выдала ошибку: {data}"
+    try:
+        async with httpx.AsyncClient(timeout=35.0) as client:
+            resp = await client.post(
+                "https://openrouter.ai",
+                headers={
+                    "Authorization": f"Bearer {OPENROUTER_API_KEY}",
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "model": MODEL,
+                    "temperature": 0.4 if req.mode == "study" else 0.85,
+                    "messages": [
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_prompt},
+                    ],
+                },
+            )
+            if resp.status_code != 200:
+                return {"answer": f"OpenRouter вернул ошибку ({resp.status_code}): {resp.text}", "sources": sources}
+            data = resp.json()
+            if "choices" in data and len(data["choices"]) > 0:
+                answer = data["choices"][0]["message"]["content"]
+            else:
+                answer = f"Неожиданный ответ от модели: {data}"
+    except Exception as e:
+        answer = f"Сбой при обращении к нейросети: {str(e)}"
 
     return {"answer": answer, "sources": sources}
